@@ -1,0 +1,79 @@
+# Upload the website to the main domain (shaheengroupoftravels.com) on Hostinger.
+#
+# Optional. Runs on every push to main, or by hand ("Run workflow").
+# It only writes into WEBSITE_PATH (the main domain's public_html) and never
+# touches the portal (portal.shaheengroupoftravels.com). See deploy/deploy.sh.
+#
+# Setup (once), in this repo's Settings → Secrets and variables → Actions:
+#   Secrets:   SSH_HOST, SSH_PORT, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS
+#   Variable:  WEBSITE_PATH  e.g. /home/u123456789/domains/shaheengroupoftravels.com/public_html
+# Full steps: README.md → "Automatic deploys".
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-website
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Upload to public_html
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      WEBSITE_PATH: ${{ vars.WEBSITE_PATH }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          [ -n "$SSH_HOST" ] || missing="$missing SSH_HOST"
+          [ -n "$SSH_USER" ] || missing="$missing SSH_USER"
+          [ -n "$SSH_PRIVATE_KEY" ] || missing="$missing SSH_PRIVATE_KEY"
+          [ -n "$SSH_KNOWN_HOSTS" ] || missing="$missing SSH_KNOWN_HOSTS"
+          [ -n "$WEBSITE_PATH" ] || missing="$missing WEBSITE_PATH(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub settings:$missing. See README.md."
+            exit 1
+          fi
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $SSH_HOST
+            User $SSH_USER
+            Port ${SSH_PORT:-22}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+          ssh deploy-target 'echo "Connected to $(hostname)"'
+
+      - name: Upload the website
+        run: SSH_TARGET=deploy-target bash deploy/deploy.sh
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
