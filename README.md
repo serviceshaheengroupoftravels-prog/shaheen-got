@@ -4,6 +4,17 @@ The public site for **shaheengroupoftravels.com**. Plain HTML and CSS, no build 
 
 The group-ticketing portal is a separate app at **portal.shaheengroupoftravels.com**. This site only links to it ("Agent login" → `/login`, "Register as agent" → `/register`).
 
+## Live setup
+
+| What | Where |
+|---|---|
+| Site | https://shaheengroupoftravels.com, on Hostinger Premium (hPanel) |
+| Server folder | `/home/u409280480/domains/shaheengroupoftravels.com/public_html` |
+| Repo | `serviceshaheengroupoftravels-prog/shaheen-got`. Every push to `main` deploys (about 1 minute; see *Actions*) |
+| SSH | `217.65.157.22`, port `65002`, user `u409280480`. Deploy key on the Mac: `~/.ssh/shaheen_deploy` (shared with the portal) |
+
+**Don't touch `portal` in that folder.** It's a link to the portal app (`/home/u409280480/shaheen-portal/public`), which serves portal.shaheengroupoftravels.com. hPanel put the subdomain's folder inside this site's folder. This site's deploy never touches it, and the portal's deploy never touches this site.
+
 ## Files
 
 | Path | What it is |
@@ -60,28 +71,20 @@ Then open http://127.0.0.1:8090. (`.htaccess` is not used by this test server, s
 
 **What it will and won't touch.** `deploy/deploy.sh` uploads only the site's own files into `WEBSITE_PATH` and never deletes anything else. It removes only files that an earlier deploy of this site uploaded (it keeps a list in `public_html/.website-manifest`). It refuses to run if `WEBSITE_PATH` doesn't end in `/public_html`, contains `portal`, or holds a Laravel app. That last check stops it from overwriting the portal by mistake.
 
-Setup, once:
+It is set up and running. The repo's settings (*Settings → Secrets and variables → Actions*):
 
-1. Make an SSH key just for deploys (no passphrase):
-   ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/shaheen_website_deploy -N "" -C "website deploy"
-   ```
-   In hPanel → SSH Access, add the **public** key (`~/.ssh/shaheen_website_deploy.pub`). If the portal's deploy already has a key there, you may reuse it instead.
-2. Get the server's host key: `ssh-keyscan -p <port> <host>` with the host and port shown in hPanel → SSH Access.
-3. In GitHub, open this repo's **Settings → Secrets and variables → Actions** and add:
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `SSH_HOST` | `217.65.157.22` |
+| Secret | `SSH_PORT` | `65002` |
+| Secret | `SSH_USER` | `u409280480` |
+| Secret | `SSH_PRIVATE_KEY` | Contents of `~/.ssh/shaheen_deploy` (`pbcopy < ~/.ssh/shaheen_deploy`) |
+| Secret | `SSH_KNOWN_HOSTS` | Contents of `~/.ssh/shaheen_known_hosts` (checked against the fingerprints on hPanel's SSH Access page) |
+| Variable | `WEBSITE_PATH` | `/home/u409280480/domains/shaheengroupoftravels.com/public_html` |
 
-   | Kind | Name | Value |
-   |---|---|---|
-   | Secret | `SSH_HOST` | Server IP/host from hPanel |
-   | Secret | `SSH_PORT` | Port from hPanel (Hostinger often uses `65002`) |
-   | Secret | `SSH_USER` | e.g. `u123456789` |
-   | Secret | `SSH_PRIVATE_KEY` | Contents of `~/.ssh/shaheen_website_deploy` (the private key) |
-   | Secret | `SSH_KNOWN_HOSTS` | Output of step 2 |
-   | Variable | `WEBSITE_PATH` | Full path of the **main domain's** public_html, e.g. `/home/u123456789/domains/shaheengroupoftravels.com/public_html` |
+To redeploy without a change: *Actions → Deploy website → Run workflow*.
 
-   Find the exact path with `pwd` in File Manager's terminal or over SSH. **It must not be the portal's folder.**
-4. Optional: in **Settings → Environments**, add an environment named `production` with yourself as a required reviewer, to approve each deploy.
-5. Push to `main`, or use **Actions → Deploy website → Run workflow**.
+On a new server: enable SSH in hPanel and add `~/.ssh/shaheen_deploy.pub` under *SSH keys*, run `ssh-keyscan -p <port> <host>` for `SSH_KNOWN_HOSTS`, and set `WEBSITE_PATH` to the main domain's `public_html` (find it with `pwd` over SSH). **It must not be the portal's folder.**
 
 To test the script without a server, point it at an empty local folder whose name ends in `public_html`:
 
